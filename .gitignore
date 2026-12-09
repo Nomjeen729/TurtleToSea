@@ -1,0 +1,13 @@
+/Library/
+/Logs/
+/Temp/
+/Obj/
+/UserSettings/
+/TrainingPlayer/
+/TrainingRuns/
+*.csproj
+*.sln
+*.slnx
+*.log
+.vs/
+/DemoBuild/
