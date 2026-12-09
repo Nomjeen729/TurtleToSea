@@ -49,6 +49,6 @@ The Windows training environment used ML-Agents 1.1.0, PyTorch 2.14.1 CPU, and T
 
 The current scene uses the wider course and shoreline-centered reward shaping. Reproducing the early comparison also requires the earlier course and reward configuration.
 
-In the configured Windows environment, open [Open-TensorBoard.cmd](Open-TensorBoard.cmd) and visit [localhost:6006](http://localhost:6006) for the historical runs.
+In the configured Windows environment, open [Open-TensorBoard.cmd](Open-TensorBoard.cmd) and visit `http://localhost:6006` for the historical runs.
 
 </details>

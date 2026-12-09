@@ -14,6 +14,8 @@ From 40,000 to 50,000 steps, the baseline averaged **−1.055** across 17 logged
 
 ![Policy loss](policy-loss.png)
 
-To view the historical runs in the configured Windows environment, launch [Open-TensorBoard.cmd](../Open-TensorBoard.cmd) and visit [localhost:6006](http://localhost:6006).
+To view the historical runs in the configured Windows environment, launch [Open-TensorBoard.cmd](../Open-TensorBoard.cmd) and visit `http://localhost:6006`.
 
 [← Back to project overview](../README.md)
+
+The local address opens only after TensorBoard starts on your computer. The charts above can be viewed directly on GitHub.
