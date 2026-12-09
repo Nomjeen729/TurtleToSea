@@ -1,57 +1,71 @@
-# TurtleToSea
+# Turtle to Sea
 
-A Unity ML-Agents project in which a sea turtle learns to reach the water while avoiding two rocks on a 3D beach. The project includes a keyboard-controlled mode and a trained PPO agent.
+**A Unity reinforcement learning project about finding a safe route from beach to ocean.**
 
-## Try it in Unity
+[Watch the agent demo](docs/demo.mp4) · [Explore training configs](config/) · [See the learning curves](#training-notebook)
 
-Open this folder in Unity **6000.6.12f1**. Open `Assets/Scenes/TurtleBeach.unity` and press **Play**. Choose **Play Yourself** or **Watch PPO Agent** for Turtle Beach. Choose **Play Coral Passage** for the larger second level. Use **W** to move forward and **A / D** to turn.
+```text
+TURTLE BEACH       Two rocks, one shoreline     PPO agent or keyboard
+CORAL PASSAGE      Three gates, one sea exit    Keyboard challenge
+```
 
-For the AI demo, the scene uses `Assets/TurtleWideBest.onnx`. If the scene was switched to training mode, stop Play and select **TurtleToSea → Set Up Trained Demo**. No Python process is required to watch the trained model.
+## From hatchery to shoreline
 
-[Earlier gameplay recording](docs/demo.mp4) shows a successful run. It was captured before the current in-game menu.
+In **Turtle Beach**, the turtle starts inland and learns to reach the water without colliding with either rock. Choose **Watch PPO Agent** to see the trained policy or **Play Yourself** to try the same course.
 
+**Coral Passage** is a larger 3D island with staggered reefs and one exit between two beacons. Clear the three tide markers in order for 20 points each, then reach the sea for another 40. The HUD tracks time, collisions, score, and session results. This course currently supports manual play.
 
-### Coral Passage
+### Launch the demo
 
-Start at the southwest hatchery. Pass through the three route markers in order, then enter the sea through the gap between the beacons. Each marker is worth 20 points and the sea exit is worth 40. Hitting a rock or rail ends the attempt. The HUD shows current score, time, collisions, decisions, reward, and session results per current play mode. Switching mode or level starts a fresh session.
+1. Open the project in **Unity 6000.6.12f1**.
+2. Open `Assets/Scenes/TurtleBeach.unity` and press **Play**.
+3. Select a mode. In manual play, hold **W** to move forward and use **A / D** to turn.
 
-Coral Passage currently supports manual play. The independent PPO evaluation in the HUD is for the included Turtle Beach model, which completed 48 of 60 standalone evaluation episodes. Coral Passage has no recorded PPO evaluation yet.
+The AI demo uses [TurtleWideBest.onnx](Assets/TurtleWideBest.onnx) directly in Unity. If the scene is configured for training, stop Play and select **TurtleToSea → Set Up Trained Demo**.
 
-## Environment and agent
+## How the turtle learns
 
-| Component | Implementation |
+| Part | Turtle Beach implementation |
 |---|---|
-| Environment | Sand, two static obstacles, and a water trigger. The agent resets on success, collision, leaving the beach, or timeout. |
-| Observations | Six values. Local X and Z offsets to the water and to each rock, divided by 16. |
-| Actions | One discrete branch. Idle, forward, turn left, turn right. |
-| Rewards | +1 for touching water and −1 for hitting a rock or leaving the beach. The current agent also receives 0.18 × progress toward the shoreline center and a −0.002 step penalty. |
-| Episode limit | 600 agent steps |
-| Training speed | 24 copies of the beach in one Unity process |
+| Observation | Six numbers representing the local X/Z offsets to the water and both rocks, scaled by 16 |
+| Action | One discrete choice per decision among idle, forward, turn left, and turn right |
+| Reward | +1 for reaching the water, −1 for hitting a rock or leaving the beach, with progress shaping and a small step penalty |
+| Episode | Ends on success, collision, leaving the beach, or timeout after 600 agent steps |
+| Trainer | PPO in ML-Agents, with 24 parallel copies of the beach in the training player |
 
-## PPO learning-rate comparison
+## Training notebook
 
-Two runs used the same original course, agent settings, and seed. Each ran for about 50,000 steps. The table averages the raw logged cumulative-reward summaries from 40,000 through 50,000 steps.
+The early learning-rate experiment kept the course, seed, and other settings fixed. Each run used about **50,000 steps**. The values below average the logged cumulative-reward summaries in the **40k–50k** window.
 
-| Run | Learning rate | Mean of logged rewards | Logged summaries in window |
+| Run | Learning rate | Mean of logged rewards | Summaries |
 |---|---:|---:|---:|
-| Baseline | 0.0003 | −1.055 | 17 |
-| Low learning rate | 0.0001 | −1.116 | 19 |
+| [Baseline](config/turtle-baseline.yaml) | 0.0003 | −1.055 | 17 |
+| [Lower learning rate](config/turtle-low-lr.yaml) | 0.0001 | −1.116 | 8 |
 
-The baseline had slightly higher mean reward over that window in this experiment. Both runs were exploratory versions of the agent, before the wider course and shoreline-centered shaping.
+![TensorBoard cumulative reward for the learning-rate runs](docs/reward.png)
 
-![Cumulative reward](docs/reward.png)
-![Episode length](docs/episode-length.png)
-![PPO policy loss](docs/policy-loss.png)
+<details>
+<summary>Episode length and policy loss</summary>
 
-## Trained agent on the wider course
+![TensorBoard episode length](docs/episode-length.png)
 
-The selected checkpoint was evaluated on the wider course from the full starting position with sampled actions. It reached the sea in **48 of 60** completed trials, with **24 of 30** in each of two batches. The final checkpoint of that run reached the sea in **44 of 60** trials, so the earlier checkpoint was selected for the demo.
+![TensorBoard PPO policy loss](docs/policy-loss.png)
 
-These are results from the standalone Unity evaluation. The live game counts its own attempts.
+</details>
 
-## Training and logs
+On this early course, the baseline had a slightly higher average reward in the measured window. The wider course and shoreline-centered reward shaping came later.
 
-The `config/` folder holds copies of the comparison YAML files and the longer-horizon configuration. To rerun against the current scene, select **TurtleToSea → Set Up Training** and **Build Training Player** in Unity, then run the Python launcher in `Assets/ML-Agents/Training` with that Windows executable. The project's Python environment used ML-Agents 1.1.0, PyTorch 2.14.1 CPU, and TensorBoard 2.20.0. The comparison used an earlier course and reward configuration, so these YAML files alone do not reproduce the original results on the current scene.
+### Independent demo evaluation
 
-Open `Open-TensorBoard.cmd` to view the historical comparison logs at [localhost:6006](http://localhost:6006).
+| Checkpoint on the wider course | Sea reached | Success rate |
+|---|---:|---:|
+| Selected for the demo, 149,990 training steps | 48 / 60 | 80% |
+| Final checkpoint, 180,025 training steps | 44 / 60 | 73.3% |
 
+Both checkpoints were tested separately from training, from the full starting position with sampled actions. The selected checkpoint recorded **24 / 30** successes in each of two batches. These results apply to **Turtle Beach**. Coral Passage has no recorded PPO evaluation.
+
+## Training and TensorBoard
+
+The Windows training environment used ML-Agents 1.1.0, PyTorch 2.14.1 CPU, and TensorBoard 2.20.0. In Unity, select **TurtleToSea → Set Up Training** and **Build Training Player**. Run the Python launcher in `Assets/ML-Agents/Training` with that executable and a YAML configuration. The early comparison used an earlier course and reward configuration, so the YAML files alone do not reproduce the original curves with the current scene.
+
+Open [Open-TensorBoard.cmd](Open-TensorBoard.cmd) in the configured Windows environment and go to [localhost:6006](http://localhost:6006) to view the historical runs.
