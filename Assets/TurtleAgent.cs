@@ -15,6 +15,27 @@ public class TurtleAgent : Agent
 
     public event System.Action<string> EpisodeFinished;
     private bool presentingEpisode;
+    private Transform adventureSpawn;
+    private Collider adventureGoal;
+    private Collider[] adventureObstacles;
+    private Collider[] checkpoints;
+    private Bounds adventureBounds;
+    private int checkpointIndex;
+
+    public int CheckpointsPassed => checkpointIndex;
+    public float EpisodeReward { get; private set; }
+    public int Decisions { get; private set; }
+    public int Collisions { get; private set; }
+
+    internal void SetAdventure(Transform start, Collider goal, Collider[] obstacles,
+        Collider[] routeCheckpoints, Bounds bounds)
+    {
+        adventureSpawn = start;
+        adventureGoal = goal;
+        adventureObstacles = obstacles;
+        checkpoints = routeCheckpoints;
+        adventureBounds = bounds;
+    }
 
     private Rigidbody body;
     private float previousDistance;
@@ -49,7 +70,12 @@ public class TurtleAgent : Agent
 
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
-        Vector3 start = spawn.position;
+        checkpointIndex = 0;
+        EpisodeReward = 0;
+        Decisions = 0;
+        Collisions = 0;
+        Transform startPoint = adventureSpawn != null ? adventureSpawn : spawn;
+        Vector3 start = startPoint.position;
         if (Academy.Instance.IsCommunicatorOn && Academy.Instance.EnvironmentParameters.GetWithDefault("full_course_only", 0f) < 0.5f)
         {
             float nearShore = waterGoal.bounds.min.z - 1f;
@@ -61,7 +87,7 @@ public class TurtleAgent : Agent
 
         startedFromFullCourse = Mathf.Approximately(start.z, spawn.position.z);
         body.position = start;
-        body.rotation = spawn.rotation;
+        body.rotation = startPoint.rotation;
         previousDistance = DistanceToShore(start);
     }
 
@@ -81,14 +107,18 @@ public class TurtleAgent : Agent
 
     public override void OnActionReceived(ActionBuffers actions)
     {
-        if (body.position.y < -0.5f || Mathf.Abs(body.position.x - spawn.position.x) > 5.85f)
+        Decisions++;
+        bool outside = adventureSpawn != null
+            ? !adventureBounds.Contains(body.position)
+            : Mathf.Abs(body.position.x - spawn.position.x) > 5.85f;
+        if (body.position.y < -0.5f || outside)
         {
             FinishEpisode(-1f, "Left the beach");
             return;
         }
 
         float distance = DistanceToShore(body.position);
-        AddReward(0.18f * (previousDistance - distance) - 0.002f);
+        Reward(0.18f * (previousDistance - distance) - 0.002f);
         previousDistance = distance;
 
         int action = actions.DiscreteActions[0];
@@ -108,9 +138,12 @@ public class TurtleAgent : Agent
 
     private float DistanceToShore(Vector3 position)
     {
-        Vector3 shore = waterGoal.bounds.center;
+        Collider target = adventureGoal == null ? waterGoal
+            : checkpointIndex < checkpoints.Length ? checkpoints[checkpointIndex] : adventureGoal;
+        Vector3 shore = target.bounds.center;
         shore.y = position.y;
-        shore.z = waterGoal.bounds.min.z;
+        if (adventureGoal == null)
+            shore.z = waterGoal.bounds.min.z;
         return Vector3.Distance(position, shore);
     }
 
@@ -133,6 +166,21 @@ public class TurtleAgent : Agent
 
     private void OnTriggerEnter(Collider other)
     {
+        if (adventureGoal != null)
+        {
+            if (checkpointIndex < checkpoints.Length && other == checkpoints[checkpointIndex])
+            {
+                checkpointIndex++;
+                Reward(0.25f);
+                previousDistance = DistanceToShore(body.position);
+            }
+            else if (other == adventureGoal && checkpointIndex == checkpoints.Length)
+            {
+                FinishEpisode(1f, "Reached the sea!");
+            }
+            return;
+        }
+
         if (other != waterGoal)
             return;
 
@@ -148,19 +196,30 @@ public class TurtleAgent : Agent
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (collision.collider == rockLeft || collision.collider == rockRight)
-            FinishEpisode(-1f, "Hit a rock");
+        bool hit = adventureObstacles == null
+            ? collision.collider == rockLeft || collision.collider == rockRight
+            : System.Array.IndexOf(adventureObstacles, collision.collider) >= 0;
+        if (!hit)
+            return;
+        Collisions++;
+        FinishEpisode(-1f, adventureObstacles == null ? "Hit a rock" : "Hit an obstacle");
     }
 
     private void FinishEpisode(float reward, string outcome)
     {
+        Reward(reward);
         if (testingDemo && awaitingOutcome)
             RecordDemoOutcome(reward > 0f);
         if (presentingEpisode)
             EpisodeFinished?.Invoke(outcome);
         presentingEpisode = false;
-        AddReward(reward);
         EndEpisode();
+    }
+
+    private void Reward(float value)
+    {
+        EpisodeReward += value;
+        AddReward(value);
     }
 
     private void RecordDemoOutcome(bool success)
@@ -174,6 +233,7 @@ public class TurtleAgent : Agent
             Debug.Log($"Turtle demo: {demoSuccesses}/30 full-course successes.", this);
     }
 }
+
 
 
 

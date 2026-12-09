@@ -4,11 +4,18 @@ A Unity ML-Agents project in which a sea turtle learns to reach the water while 
 
 ## Try it in Unity
 
-Open this folder in Unity **6000.6.12f1**. Open `Assets/Scenes/TurtleBeach.unity` and press **Play**. Choose **Play as Turtle** or **Watch Trained Agent**. Use **W** to move forward and **A / D** to turn. The game shows time, completed attempts, and successful arrivals. Press **Restart** or **Main Menu** to play again.
+Open this folder in Unity **6000.6.12f1**. Open `Assets/Scenes/TurtleBeach.unity` and press **Play**. Choose **Play Yourself** or **Watch PPO Agent** for Turtle Beach. Choose **Play Coral Passage** for the larger second level. Use **W** to move forward and **A / D** to turn.
 
 For the AI demo, the scene uses `Assets/TurtleWideBest.onnx`. If the scene was switched to training mode, stop Play and select **TurtleToSea → Set Up Trained Demo**. No Python process is required to watch the trained model.
 
-The in-game menu opens the playable demo directly from TurtleBeach.
+[Earlier gameplay recording](docs/demo.mp4) shows a successful run. It was captured before the current in-game menu.
+
+
+### Coral Passage
+
+Start at the southwest hatchery. Pass through the three route markers in order, then enter the sea through the gap between the beacons. Each marker is worth 20 points and the sea exit is worth 40. Hitting a rock or rail ends the attempt. The HUD shows current score, time, collisions, decisions, reward, and session results per current play mode. Switching mode or level starts a fresh session.
+
+Coral Passage currently supports manual play. The independent PPO evaluation in the HUD is for the included Turtle Beach model, which completed 48 of 60 standalone evaluation episodes. Coral Passage has no recorded PPO evaluation yet.
 
 ## Environment and agent
 
@@ -47,3 +54,4 @@ These are results from the standalone Unity evaluation. The live game counts its
 The `config/` folder holds copies of the comparison YAML files and the longer-horizon configuration. To rerun against the current scene, select **TurtleToSea → Set Up Training** and **Build Training Player** in Unity, then run the Python launcher in `Assets/ML-Agents/Training` with that Windows executable. The project's Python environment used ML-Agents 1.1.0, PyTorch 2.14.1 CPU, and TensorBoard 2.20.0. The comparison used an earlier course and reward configuration, so these YAML files alone do not reproduce the original results on the current scene.
 
 Open `Open-TensorBoard.cmd` to view the historical comparison logs at [localhost:6006](http://localhost:6006).
+

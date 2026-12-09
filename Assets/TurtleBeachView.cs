@@ -124,9 +124,9 @@ internal sealed class TurtleBeachView : MonoBehaviour
 
     private enum ScreenMode { Menu, Playing, Paused, Result }
 
-    private static readonly Color Ink = new Color(0.06f, 0.21f, 0.24f);
-    private static readonly Color Paper = new Color(0.96f, 0.92f, 0.81f);
-    private static readonly Color Sea = new Color(0.12f, 0.49f, 0.48f);
+    private static readonly Color Ink = new Color(0.90f, 0.98f, 0.97f);
+    private static readonly Color Paper = new Color(0.035f, 0.15f, 0.19f, 0.97f);
+    private static readonly Color Sea = new Color(0.19f, 0.73f, 0.66f);
     private TurtleAgent agent;
     private BehaviorParameters behavior;
     private ScreenMode mode;
@@ -136,20 +136,31 @@ internal sealed class TurtleBeachView : MonoBehaviour
     private string outcome;
     private float elapsed;
 
+    private TurtleAdventureCourse adventure;
+    private bool challenge;
+    private int beachMaxSteps;
+    private int lastMarkers, lastCollisions, lastDecisions;
+    private float lastReward;
+
     private void Initialize(GameObject turtle)
     {
         agent = turtle.GetComponent<TurtleAgent>();
         behavior = turtle.GetComponent<BehaviorParameters>();
+        beachMaxSteps = agent.MaxStep;
         agent.EpisodeFinished += Finish;
-        var camera = Camera.main;
-        if (camera != null)
-        {
-            camera.transform.position = new Vector3(7, 18, -12);
-            camera.transform.LookAt(new Vector3(0, 0, 0.4f));
-            camera.orthographic = true;
-            camera.orthographicSize = 10.1f;
-        }
+        FrameCourse();
         ShowMenu();
+    }
+
+    private void FrameCourse()
+    {
+        var camera = Camera.main;
+        Vector3 center = challenge ? TurtleAdventureCourse.Center : Vector3.zero;
+        camera.transform.position = center + (challenge ? new Vector3(12, 31, -21) : new Vector3(7, 18, -12));
+        camera.transform.LookAt(center + new Vector3(0, 0, 0.4f));
+        camera.orthographic = true;
+        camera.orthographicSize = challenge ? 14.5f : 10.1f;
+        camera.backgroundColor = challenge ? new Color(0.06f, 0.32f, 0.39f) : new Color(0.14f, 0.24f, 0.29f);
     }
 
     private void OnDestroy()
@@ -161,8 +172,11 @@ internal sealed class TurtleBeachView : MonoBehaviour
 
     private void Update()
     {
-        if (mode == ScreenMode.Playing)
-            elapsed += Time.deltaTime;
+        if (mode != ScreenMode.Playing)
+            return;
+        elapsed += Time.deltaTime;
+        if (challenge)
+            adventure.DisplayCheckpoints(agent.CheckpointsPassed);
     }
 
     private void ShowMenu()
@@ -171,20 +185,40 @@ internal sealed class TurtleBeachView : MonoBehaviour
         Time.timeScale = 0f;
     }
 
-    private void StartEpisode(bool ai)
+    private void ResetSession()
     {
-        if (ai && behavior.Model == null)
+        attempts = 0;
+        successes = 0;
+    }
+
+    private void StartEpisode(bool ai, bool advanced = false)
+    {
+        if (ai && (advanced || behavior.Model == null))
             return;
 
-        if (ai != watching)
-        {
-            successes = 0;
-            attempts = 0;
-        }
+        if (ai != watching || advanced != challenge)
+            ResetSession();
         watching = ai;
+        challenge = advanced;
+        if (challenge)
+        {
+            adventure ??= new TurtleAdventureCourse();
+            adventure.SetActive(true);
+            adventure.Assign(agent);
+            adventure.DisplayCheckpoints(0);
+        }
+        else
+        {
+            adventure?.SetActive(false);
+            agent.SetAdventure(null, null, null, null, default);
+        }
+
+        agent.MaxStep = challenge ? 6000 : beachMaxSteps;
         behavior.BehaviorType = ai ? BehaviorType.InferenceOnly : BehaviorType.HeuristicOnly;
         elapsed = 0f;
         mode = ScreenMode.Playing;
+        FrameCourse();
+        Physics.SyncTransforms();
         agent.RestartPresentationEpisode();
         Time.timeScale = 1f;
     }
@@ -195,6 +229,10 @@ internal sealed class TurtleBeachView : MonoBehaviour
             return;
 
         outcome = result;
+        lastMarkers = agent.CheckpointsPassed;
+        lastCollisions = agent.Collisions;
+        lastDecisions = agent.Decisions;
+        lastReward = agent.EpisodeReward;
         attempts++;
         if (result == "Reached the sea!")
             successes++;
@@ -212,62 +250,98 @@ internal sealed class TurtleBeachView : MonoBehaviour
 
         if (mode == ScreenMode.Menu)
         {
-            Panel(new Rect(28, 28, 318, 270), Paper);
-            Label(new Rect(50, 46, 270, 26), "TURTLE TO SEA", 16, FontStyle.Bold);
-            Label(new Rect(50, 74, 270, 46), "The shore awaits", 28, FontStyle.Bold);
-            Label(new Rect(50, 126, 270, 24), "Guide the turtle around rocks to the sea.", 14);
-            if (Button(new Rect(50, 162, 274, 38), "Play as Turtle", Sea))
+            Panel(new Rect(28, 28, 306, 292), Paper);
+            Label(new Rect(48, 42, 266, 42), "Turtle to Sea", 29, FontStyle.Bold);
+            Label(new Rect(48, 94, 266, 26), "Level 1  /  Turtle Beach", 17, FontStyle.Bold);
+            if (Button(new Rect(48, 125, 125, 37), "Play Yourself", Sea))
                 StartEpisode(false);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && behavior.Model != null;
-            if (Button(new Rect(50, 210, 274, 38), "Watch Trained Agent", Sea))
+            if (Button(new Rect(183, 125, 131, 37), "Watch PPO Agent", Sea))
                 StartEpisode(true);
             GUI.enabled = enabled;
-            Label(new Rect(50, 257, 272, 25), behavior.Model == null
-                ? "Assign the trained model in the Unity editor."
-                : "W  Move forward     A / D  Turn", 13);
+            Label(new Rect(48, 185, 266, 26), "Level 2  /  Coral Passage", 17, FontStyle.Bold);
+            if (Button(new Rect(48, 216, 266, 37), "Play Coral Passage", Sea))
+                StartEpisode(false, true);
+            Label(new Rect(48, 268, 266, 25), "W  Move forward     A / D  Turn", 14);
         }
         else
         {
-            Panel(new Rect(24, 24, 228, 86), Paper);
-            Label(new Rect(42, 33, 190, 24), watching ? "Trained agent" : "Manual play", 17, FontStyle.Bold);
-            Label(new Rect(42, 58, 190, 19), $"Time  {elapsed:0.0}s", 14);
-            Label(new Rect(42, 79, 190, 19), $"Sea reached  {successes} / {attempts}", 14);
-            Panel(new Rect(24, height - 61, 366, 39), Paper);
-            if (Button(new Rect(30, height - 56, 103, 29), mode == ScreenMode.Paused ? "Resume" : "Pause", Sea)
+            bool finished = mode == ScreenMode.Result;
+            int markers = finished ? lastMarkers : agent.CheckpointsPassed;
+            int score = markers * 20;
+            if (finished && outcome == "Reached the sea!")
+                score += challenge ? 40 : 100;
+            string rate = attempts == 0 ? "—" : (successes / (float)attempts).ToString("P0");
+
+            Panel(new Rect(24, 24, 220, 162), Paper);
+            Label(new Rect(39, 33, 190, 25), challenge ? "02 / Coral Passage" : "01 / Turtle Beach", 17, FontStyle.Bold);
+            Label(new Rect(39, 61, 190, 30), $"Score  {score} / 100", 23, FontStyle.Bold);
+            Label(new Rect(39, 99, 190, 21), watching ? "Watch PPO Agent" : "Manual play", 14);
+            Label(new Rect(39, 124, 190, 21), challenge ? $"Tide markers  {markers} / 3" : "Goal  Reach the sea", 14);
+
+            if (challenge)
+            {
+                for (int gate = 0; gate < 3; gate++)
+                    Panel(new Rect(42 + gate * 61, 154, 54, 6), gate < markers ? Sea : new Color(0.23f, 0.36f, 0.40f));
+            }
+            float x = width - 244;
+            Panel(new Rect(x, 24, 220, 222), Paper);
+            Label(new Rect(x + 15, 33, 190, 23), "Current attempt", 17, FontStyle.Bold);
+            Label(new Rect(x + 15, 61, 190, 20), $"Time  {elapsed:0.0}s", 14);
+            Label(new Rect(x + 15, 83, 190, 20), $"Collisions  {(finished ? lastCollisions : agent.Collisions)}", 14);
+            Label(new Rect(x + 15, 105, 190, 20), $"Decisions  {(finished ? lastDecisions : agent.Decisions)}", 14);
+            Label(new Rect(x + 15, 127, 190, 20), $"RL reward  {(finished ? lastReward : agent.EpisodeReward):0.00}", 14);
+            Label(new Rect(x + 15, 158, 190, 23), "Session results", 17, FontStyle.Bold);
+            Label(new Rect(x + 15, 185, 195, 21), $"Success  {successes}     Failed  {attempts - successes}", 14);
+            Label(new Rect(x + 15, 209, 195, 21), $"Completed  {attempts}     Rate  {rate}", 14);
+
+            Panel(new Rect(x, height - 122, 220, 98), Paper);
+            Label(new Rect(x + 15, height - 112, 195, 24), "Independent evaluation", 16, FontStyle.Bold);
+            Label(new Rect(x + 15, height - 85, 195, 21), challenge ? "Coral Passage · pending" : "Turtle Beach PPO · 80%", 15);
+            Label(new Rect(x + 15, height - 62, 195, 21), challenge ? "Manual mode available" : "48 / 60 · 149,990 training steps", 13);
+
+            Panel(new Rect(24, height - 61, 437, 39), Paper);
+            if (Button(new Rect(30, height - 56, 90, 29), mode == ScreenMode.Paused ? "Resume" : "Pause", Sea)
                 && mode != ScreenMode.Result)
             {
                 bool pause = mode == ScreenMode.Playing;
                 mode = pause ? ScreenMode.Paused : ScreenMode.Playing;
                 Time.timeScale = pause ? 0f : 1f;
             }
-            if (Button(new Rect(140, height - 56, 111, 29), "Restart", Sea))
-                StartEpisode(watching);
-            if (Button(new Rect(258, height - 56, 125, 29), "Main Menu", Sea))
+            if (Button(new Rect(126, height - 56, 90, 29), "Restart", Sea))
+                StartEpisode(watching, challenge);
+            if (Button(new Rect(222, height - 56, 112, 29), "Reset Session", Sea))
+                ResetSession();
+            if (Button(new Rect(340, height - 56, 115, 29), "Main Menu", Sea))
                 ShowMenu();
 
-            if (mode == ScreenMode.Result)
+            if (finished && mode == ScreenMode.Result)
             {
-                float x = (width - 330) * 0.5f;
-                float y = (height - 150) * 0.5f;
-                Panel(new Rect(x, y, 330, 150), Paper);
-                Label(new Rect(x + 24, y + 15, 282, 38), outcome, 27, FontStyle.Bold);
-                Label(new Rect(x + 24, y + 59, 282, 23), $"Time  {elapsed:0.0}s     Sea reached  {successes}/{attempts}", 14);
-                if (Button(new Rect(x + 24, y + 96, 133, 34), "Try Again", Sea))
-                    StartEpisode(watching);
-                if (Button(new Rect(x + 169, y + 96, 137, 34), "Main Menu", Sea))
+                float cardX = (width - 330) * 0.5f;
+                float cardY = (height - 150) * 0.5f;
+                Panel(new Rect(cardX, cardY, 330, 150), Paper);
+                Label(new Rect(cardX + 24, cardY + 15, 282, 38), outcome, 27, FontStyle.Bold);
+                Label(new Rect(cardX + 24, cardY + 59, 282, 23), $"Score  {score}/100     Time  {elapsed:0.0}s", 14);
+                if (Button(new Rect(cardX + 24, cardY + 96, 133, 34), "Try Again", Sea))
+                    StartEpisode(watching, challenge);
+                if (Button(new Rect(cardX + 169, cardY + 96, 137, 34), "Main Menu", Sea))
                     ShowMenu();
             }
         }
 
         GUI.matrix = oldMatrix;
     }
-
     private static void Panel(Rect rect, Color color)
     {
         var previous = GUI.color;
         GUI.color = color;
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        if (color == Paper)
+        {
+            GUI.color = Sea;
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 3), Texture2D.whiteTexture);
+        }
         GUI.color = previous;
     }
 
@@ -287,4 +361,5 @@ internal sealed class TurtleBeachView : MonoBehaviour
         GUI.Label(rect, text, style);
     }
 }
+
 
